@@ -1,6 +1,6 @@
-﻿# NovusIntelligenceBack
+# NovusIntelligenceBack
 
-Backend productivo del piloto **novus-intelligence** (NADF).
+Backend (API de contacto) del sitio de **Novus Intelligence Solutions**. Los cambios se hacen aquí y se publican por pipeline.
 
 ## Stack
 
@@ -46,14 +46,16 @@ npm run typecheck
 npm run lint
 ```
 
-## Despliegue
+## Despliegue (CI/CD)
 
-**Prohibido sin aprobación humana explícita** (constraint NADF `NO_DEPLOY`).
+Workflow: `.github/workflows/deploy-dev.yml`
 
-```bash
-# Solo tras aprobación y configuración de secrets en AWS
-npx serverless deploy --stage dev --region sa-east-1
-```
+| Evento | Qué hace |
+|--------|----------|
+| Pull request a `main` | `typecheck` + `lint` + `serverless package` (no despliega) |
+| Push / merge a `main` | Lo anterior + `serverless deploy --stage dev --region sa-east-1` |
+
+Secrets en GitHub (environment `dev`): `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CONTACT_EMAIL_FROM`, `CONTACT_EMAIL_TO`, `CORS_ALLOWED_ORIGINS`, `EMAIL_DRY_RUN` (opcional).
 
 ## Arquitectura
 
@@ -70,9 +72,3 @@ API Gateway (HTTP API) → Lambda (novus-contact-handler) → SES
 ## Contrato OpenAPI
 
 - `openapi/contact-v1.yaml` — esquema `POST /api/v1/contact` alineado a `especificacion-backend.md`.
-
-## Referencias NADF
-
-- Especificación: `.nadf/projects/novus-intelligence/artifacts/especificacion-backend.md`
-- Plan: `.nadf/projects/novus-intelligence/artifacts/plan-implementacion.md`
-- Resumen implementación: `.nadf/projects/novus-intelligence/artifacts/resumen-backend.md`

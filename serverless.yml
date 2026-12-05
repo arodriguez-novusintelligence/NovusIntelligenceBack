@@ -4,7 +4,7 @@ frameworkVersion: '3'
 
 provider:
   name: aws
-  runtime: nodejs20.x
+  runtime: nodejs22.x
   region: ${opt:region, 'sa-east-1'}
   stage: ${opt:stage, 'dev'}
   memorySize: 256
@@ -65,7 +65,7 @@ custom:
     bundle: true
     minify: false
     sourcemap: true
-    target: node20
+    target: node22
     platform: node
     external: []
 
