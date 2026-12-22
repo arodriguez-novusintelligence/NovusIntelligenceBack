@@ -1,9 +1,12 @@
-# CI/CD backend — Serverless API (AWS sa-east-1)
+# CI/CD backend — Serverless API de contacto
 #   Pull request → typecheck + lint + package (sin desplegar)
-#   Push a main  → lo mismo + serverless deploy --stage dev
-# Secrets (environment dev): AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
-#   CONTACT_EMAIL_FROM, CONTACT_EMAIL_TO, CORS_ALLOWED_ORIGINS, EMAIL_DRY_RUN (opcional)
-name: Deploy DEV
+#   Push a main  → lo anterior + deploy DEV (sa-east-1) + deploy PROD (us-west-1)
+#                  PROD espera aprobación humana en el environment `prod`.
+# environment dev:  secrets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, CONTACT_EMAIL_FROM,
+#                   CONTACT_EMAIL_TO, CORS_ALLOWED_ORIGINS, EMAIL_DRY_RUN (opcional)
+# environment prod: vars AWS_ROLE_ARN (OIDC, sin claves fijas), CONTACT_API_URL;
+#                   secret CONTACT_EMAIL_TO. Orígenes CORS y remitente salen de serverless.yml.
+name: Deploy DEV + PROD
 
 on:
   pull_request:
@@ -12,13 +15,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: back-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   verify:
     runs-on: ubuntu-latest
+    concurrency:
+      group: back-verify-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
     steps:
@@ -38,6 +40,10 @@ jobs:
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: dev
+    # Cola propia: un despliegue en curso nunca se cancela.
+    concurrency:
+      group: back-deploy-dev
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -58,3 +64,49 @@ jobs:
           CORS_ALLOWED_ORIGINS: ${{ secrets.CORS_ALLOWED_ORIGINS }}
           CAPTCHA_ENABLED: "false"
         run: npx serverless deploy --stage dev --region sa-east-1
+
+  deploy-prod:
+    needs: deploy
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: prod
+    # Un PROD pendiente de aprobación se sustituye por el más reciente; uno en curso no se cancela.
+    concurrency:
+      group: back-deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-west-1
+      - name: Serverless deploy
+        env:
+          CI: "1"
+          CONTACT_EMAIL_TO: ${{ secrets.CONTACT_EMAIL_TO }}
+          EMAIL_DRY_RUN: "false"
+          CAPTCHA_ENABLED: "false"
+        run: |
+          test -n "$CONTACT_EMAIL_TO" || { echo "Falta el secret CONTACT_EMAIL_TO en el environment prod"; exit 1; }
+          npx serverless deploy --stage prod --region us-west-1
+      - name: Smoke test
+        env:
+          API: ${{ vars.CONTACT_API_URL }}
+        run: |
+          set -eu
+          url="$API/api/v1/contact"
+          # CORS: el dominio propio se acepta…
+          allow=$(curl -s -o /dev/null -D - -X OPTIONS "$url" -H "Origin: https://novusintelligencesolutions.com" -H "Access-Control-Request-Method: POST" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
+          test "$allow" = "https://novusintelligencesolutions.com" || { echo "CORS no devuelve el dominio PROD ($allow)"; exit 1; }
+          # …la configuración está completa (validación 400, no error 500) y no se envía correo.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Origin: https://novusintelligencesolutions.com" -H "Content-Type: application/json" -d '{}')
+          test "$code" = "400" || { echo "POST vacío devolvió $code (esperado 400)"; exit 1; }
+          echo "PROD OK: CORS y validación"

@@ -53,7 +53,7 @@ Workflow: `.github/workflows/deploy-dev.yml`
 | Evento | Qué hace |
 |--------|----------|
 | Pull request a `main` | `typecheck` + `lint` + `serverless package` (no despliega) |
-| Push / merge a `main` | Lo anterior + `serverless deploy --stage dev --region sa-east-1` |
+| Push / merge a `main` | Lo anterior + deploy DEV (sa-east-1) + deploy PROD (us-west-1) tras aprobación en el environment `prod` |
 
 Secrets en GitHub (environment `dev`): `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CONTACT_EMAIL_FROM`, `CONTACT_EMAIL_TO`, `CORS_ALLOWED_ORIGINS`, `EMAIL_DRY_RUN` (opcional).
 
@@ -82,4 +82,4 @@ API Gateway (HTTP API) → Lambda (novus-contact-handler) → SES
 
 - Remitente: `no-reply@novusintelligencesolutions.com` (dominio verificado con DKIM en SES en ambas regiones).
 - El buzón destino (`CONTACT_EMAIL_TO`) no se versiona: secreto del environment `dev` en GitHub y variable de entorno en el despliegue de PROD.
-- PROD aún no tiene job de CI: se despliega a mano con `CI=1 CONTACT_EMAIL_TO=… npx serverless deploy --stage prod --region us-west-1`.
+- Despliegue: cada merge a `main` despliega DEV y deja PROD esperando aprobación en el environment `prod` de GitHub (rol OIDC `novus-gha-back-prod`, limitado al stack de PROD; sin claves fijas). Tras desplegar, un smoke test comprueba CORS y que la API valida (400) sin enviar correo.
