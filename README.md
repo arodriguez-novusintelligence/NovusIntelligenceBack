@@ -72,3 +72,14 @@ API Gateway (HTTP API) → Lambda (novus-contact-handler) → SES
 ## Contrato OpenAPI
 
 - `openapi/contact-v1.yaml` — esquema `POST /api/v1/contact` alineado a `especificacion-backend.md`.
+
+## Entornos desplegados
+
+| Entorno | Región | Stack | Endpoint | Orígenes permitidos |
+|---|---|---|---|---|
+| DEV | sa-east-1 | novus-intelligence-back-dev | https://1hnllcj584.execute-api.sa-east-1.amazonaws.com/api/v1/contact | dev.novusintelligencesolutions.com, localhost:5173 |
+| PROD | us-west-1 | novus-intelligence-back-prod | https://t9bjzxew4i.execute-api.us-west-1.amazonaws.com/api/v1/contact | novusintelligencesolutions.com, www |
+
+- Remitente: `no-reply@novusintelligencesolutions.com` (dominio verificado con DKIM en SES en ambas regiones).
+- El buzón destino (`CONTACT_EMAIL_TO`) no se versiona: secreto del environment `dev` en GitHub y variable de entorno en el despliegue de PROD.
+- PROD aún no tiene job de CI: se despliega a mano con `CI=1 CONTACT_EMAIL_TO=… npx serverless deploy --stage prod --region us-west-1`.

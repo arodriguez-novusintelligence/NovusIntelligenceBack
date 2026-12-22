@@ -14,10 +14,7 @@ provider:
   httpApi:
     name: novus-intelligence-api-${self:provider.stage}
     cors:
-      allowedOrigins:
-        - https://d1bfu6klutpp8m.cloudfront.net
-        - https://dev.novusintelligence.com
-        - http://localhost:5173
+      allowedOrigins: ${self:custom.corsOrigins.${self:provider.stage}}
       allowedMethods:
         - POST
         - OPTIONS
@@ -29,10 +26,10 @@ provider:
       rateLimit: 10
   environment:
     NODE_ENV: ${self:provider.stage}
-    CONTACT_EMAIL_FROM: ${env:CONTACT_EMAIL_FROM, ''}
+    CONTACT_EMAIL_FROM: ${env:CONTACT_EMAIL_FROM, 'no-reply@novusintelligencesolutions.com'}
     CONTACT_EMAIL_TO: ${env:CONTACT_EMAIL_TO, ''}
     EMAIL_DRY_RUN: ${env:EMAIL_DRY_RUN, 'false'}
-    CORS_ALLOWED_ORIGINS: ${env:CORS_ALLOWED_ORIGINS, 'https://d1bfu6klutpp8m.cloudfront.net,https://dev.novusintelligence.com,http://localhost:5173'}
+    CORS_ALLOWED_ORIGINS: ${env:CORS_ALLOWED_ORIGINS, '${self:custom.corsOriginsCsv.${self:provider.stage}}'}
     RATE_LIMIT_PER_IP: ${env:RATE_LIMIT_PER_IP, '10'}
     CAPTCHA_ENABLED: ${env:CAPTCHA_ENABLED, 'false'}
     CAPTCHA_PROVIDER: ${env:CAPTCHA_PROVIDER, 'turnstile'}
@@ -61,6 +58,17 @@ plugins:
   - serverless-esbuild
 
 custom:
+  # Orígenes permitidos por entorno (dominios propios; sin cloudfront.net)
+  corsOrigins:
+    dev:
+      - https://dev.novusintelligencesolutions.com
+      - http://localhost:5173
+    prod:
+      - https://novusintelligencesolutions.com
+      - https://www.novusintelligencesolutions.com
+  corsOriginsCsv:
+    dev: https://dev.novusintelligencesolutions.com,http://localhost:5173
+    prod: https://novusintelligencesolutions.com,https://www.novusintelligencesolutions.com
   esbuild:
     bundle: true
     minify: false
@@ -87,7 +95,7 @@ resources:
     ContactHandlerErrorsAlarm:
       Type: AWS::CloudWatch::Alarm
       Properties:
-        AlarmName: novus-contact-handler-errors-${self:provider.stage}
+        AlarmName: novus-contact-${self:provider.stage}-lambda-errors
         AlarmDescription: Lambda errors for novus-contact-handler (AC-08 observabilidad)
         Namespace: AWS/Lambda
         MetricName: Errors
